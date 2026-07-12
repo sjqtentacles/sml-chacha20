@@ -130,10 +130,62 @@ struct
         in XChaCha20Poly1305.open' k2 nonce aad sealed = NONE end
     in () end
 
+  (* ------------------------------------------------------------------ *)
+  (* Property-based tests (sml-check)                                    *)
+  (* ------------------------------------------------------------------ *)
+  fun runProperties () =
+    let
+      val byteGen  = Check.map Char.chr (Check.choose (0, 255))
+      val keyGen   = Check.map String.implode (Check.listOfLen 32 byteGen)
+      val nonceGen = Check.map String.implode (Check.listOfLen 12 byteGen)
+      val ptGen    = Check.map String.implode (Check.listOf byteGen)
+
+      fun showLen (k, n, pt) =
+        "<pt=" ^ Int.toString (String.size pt) ^ " bytes>"
+
+      fun showLen2 (k, n1, n2, pt) =
+        "<pt=" ^ Int.toString (String.size pt) ^ " bytes>"
+
+      val () = section "ChaCha20: properties (sml-check)"
+
+      val () =
+        check "prop: decrypt(encrypt(pt)) = pt (round-trip with same key+nonce)"
+          (case Check.quickCheck
+                  (Check.forAll (Check.tuple3 (keyGen, nonceGen, ptGen)) showLen
+                     (fn (k, n, pt) =>
+                        ChaCha20.decrypt k n (ChaCha20.encrypt k n pt) = pt)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      val () =
+        check "prop: ciphertext length equals plaintext length"
+          (case Check.quickCheck
+                  (Check.forAll (Check.tuple3 (keyGen, nonceGen, ptGen)) showLen
+                     (fn (k, n, pt) =>
+                        String.size (ChaCha20.encrypt k n pt) = String.size pt)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      val () =
+        check "prop: different nonces (almost always) give different ciphertext for the same key+plaintext"
+          (case Check.quickCheck
+                  (Check.forAll
+                     (Check.bind keyGen (fn k =>
+                        Check.bind (Check.tuple2 (nonceGen, nonceGen)) (fn (n1, n2) =>
+                          Check.map (fn pt => (k, n1, n2, pt)) ptGen)))
+                     showLen2
+                     (fn (k, n1, n2, pt) =>
+                        n1 = n2 orelse pt = "" orelse
+                        ChaCha20.encrypt k n1 pt <> ChaCha20.encrypt k n2 pt)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+    in () end
+
   fun run () =
     ( runBlock ()
     ; runEncrypt ()
     ; runPoly1305 ()
     ; runAead ()
-    ; runXChacha () )
+    ; runXChacha ()
+    ; runProperties () )
 end

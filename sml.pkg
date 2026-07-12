@@ -1,4 +1,5 @@
 package github.com/sjqtentacles/sml-chacha20
 
 require {
+  github.com/sjqtentacles/sml-check
 }
