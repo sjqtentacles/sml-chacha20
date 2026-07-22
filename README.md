@@ -1,5 +1,7 @@
 # sml-chacha20
 
+[![CI](https://github.com/sjqtentacles/sml-chacha20/actions/workflows/ci.yml/badge.svg)](https://github.com/sjqtentacles/sml-chacha20/actions/workflows/ci.yml)
+
 ChaCha20-Poly1305 and XChaCha20-Poly1305 AEAD in pure Standard ML (RFC 8439)
 
 ## Installation
