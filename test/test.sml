@@ -131,6 +131,61 @@ struct
     in () end
 
   (* ------------------------------------------------------------------ *)
+  (* Key and nonce lengths                                               *)
+  (* ------------------------------------------------------------------ *)
+  fun runLengths () =
+    let
+      val () = section "key and nonce lengths"
+      fun bytes n = CharVector.tabulate (n, fn i => Char.chr (i mod 256))
+      fun raises name f =
+        check name ((ignore (f ()); false)
+                    handle ChaCha20.Length _ => true | _ => false)
+      (* one byte short, one byte long, for each argument *)
+      fun both name n f =
+        ( raises (name ^ " " ^ Int.toString (n - 1)) (fn () => f (bytes (n - 1)))
+        ; raises (name ^ " " ^ Int.toString (n + 1)) (fn () => f (bytes (n + 1))) )
+      val k = bytes 32
+      val n12 = bytes 12
+      val n24 = bytes 24
+      val sealed = ChaCha20Poly1305.seal k n12 "" "hello"
+      val xsealed = XChaCha20Poly1305.seal k n24 "" "hello"
+      val () = both "block key" 32 (fn s => ChaCha20.block s n12 0w0)
+      val () = both "block nonce" 12 (fn s => ChaCha20.block k s 0w0)
+      val () = both "encrypt key" 32 (fn s => ChaCha20.encrypt s n12 "hello")
+      val () = both "encrypt nonce" 12 (fn s => ChaCha20.encrypt k s "hello")
+      val () = both "encrypt nonce, empty message" 12 (fn s => ChaCha20.encrypt k s "")
+      val () = both "decrypt nonce" 12 (fn s => ChaCha20.decrypt k s "hello")
+      val () = both "Poly1305 key" 32 (fn s => Poly1305.mac s "hello")
+      val () = both "seal key" 32 (fn s => ChaCha20Poly1305.seal s n12 "" "hello")
+      val () = both "seal nonce" 12 (fn s => ChaCha20Poly1305.seal k s "" "hello")
+      val () = both "open' key" 32 (fn s => ChaCha20Poly1305.open' s n12 "" sealed)
+      val () = both "open' nonce" 12 (fn s => ChaCha20Poly1305.open' k s "" sealed)
+      val () = both "open' nonce, input too short" 12
+                 (fn s => ChaCha20Poly1305.open' k s "" "")
+      val () = both "XChaCha seal key" 32 (fn s => XChaCha20Poly1305.seal s n24 "" "hello")
+      val () = both "XChaCha seal nonce" 24 (fn s => XChaCha20Poly1305.seal k s "" "hello")
+      val () = both "XChaCha open' nonce" 24 (fn s => XChaCha20Poly1305.open' k s "" xsealed)
+      val () = both "hchacha20 key" 32 (fn s => XChaCha20Poly1305.hchacha20 s (bytes 16))
+      val () = both "hchacha20 nonce" 16 (fn s => XChaCha20Poly1305.hchacha20 k s)
+      val () = raises "24-byte nonce to the 12-byte AEAD"
+                 (fn () => ChaCha20Poly1305.seal k n24 "" "hello")
+      val () = check "sealed input shorter than a tag is NONE"
+                 (ChaCha20Poly1305.open' k n12 "" (bytes 15) = NONE)
+
+      (* the tag comparison must notice a difference at every position *)
+      fun flip i =
+        CharVector.mapi (fn (j, c) => if i = j then Char.chr ((Char.ord c + 128) mod 256)
+                                      else c) sealed
+      val () = check "a change in any byte is rejected"
+                 (List.all (fn i => ChaCha20Poly1305.open' k n12 "" (flip i) = NONE)
+                           (List.tabulate (String.size sealed, fn i => i)))
+      val () = check "unchanged input is accepted"
+                 (ChaCha20Poly1305.open' k n12 "" sealed = SOME "hello")
+      val () = checkString "library helpers do not shadow the client's"
+                 ("client", bytesToHex "A")
+    in () end
+
+  (* ------------------------------------------------------------------ *)
   (* Property-based tests (sml-check)                                    *)
   (* ------------------------------------------------------------------ *)
   fun runProperties () =
@@ -187,5 +242,6 @@ struct
     ; runPoly1305 ()
     ; runAead ()
     ; runXChacha ()
+    ; runLengths ()
     ; runProperties () )
 end
