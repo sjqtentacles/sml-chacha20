@@ -34,6 +34,10 @@ val {ciphertext = ct2, tag = tag2} =
 val keystream = ChaCha20.encrypt key nonce pt
 ```
 
+Every key must be 32 bytes and every nonce 12 bytes (24 for
+`XChaCha20Poly1305`); any other length raises `Length`, for example
+`ChaCha20Poly1305.Length`.
+
 ## Example
 
 `make example` builds and runs [`examples/demo.sml`](examples/demo.sml), which
